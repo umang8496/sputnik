@@ -1,0 +1,17 @@
+{
+ "model": {
+  "vocab": 4096,
+  "width": 384,
+  "layers": 8,
+  "heads": 6,
+  "inner": 1024,
+  "seq": 512
+ },
+ "train": {
+  "batch": 32,
+  "warmup": 500,
+  "peak_lr": 0.0015,
+  "min_lr_frac": 0.1,
+  "steps": 19500
+ }
+}

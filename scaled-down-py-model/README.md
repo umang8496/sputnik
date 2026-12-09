@@ -9,10 +9,11 @@ A GPT-style language model built **from scratch** and trained to write Python co
 It has the same pieces as a production model, at a tiny scale: a data pipeline, a BPE tokenizer, a transformer with attention and RoPE, a training loop, sampling, checkpoints, and a serving endpoint.
 The goal is understanding, not quality: every step is shown working before the next one is built.
 
-The project has two versions:
+The project has three versions:
 
 - **v1** (0.9 M parameters): the teaching version. Every component is built and inspected in one notebook, then trained in about a minute.
 - **v2** (12.2 M parameters): the same architecture scaled up, with on-disk data, a model module, and a resumable training script that runs for well over an hour.
+- **v3** (15.7 M parameters): enough data at last, and a modern architecture. It adds 1.1 GB of source code from PyPI projects (the full 20-tokens-per-parameter budget), SwiGLU, weight tying, a KV-cache, bf16 training, an evaluation notebook and a new server. On code neither model has seen, it needs 24% fewer bits per character than v2.
 
 ```
 .py source files ─► clean ─► BPE tokenizer ─► transformer ─► train ─► checkpoint ─► notebook / HTTP API
@@ -20,20 +21,23 @@ The project has two versions:
 
 ## Versions at a glance
 
-| | v1 | v2 |
-|---|---|---|
-| Data | Python stdlib: 423 files, 8.4 MB | stdlib + venv packages: 19,265 files, 233 MB |
-| Held-out split | Last 10% of one token stream | Random 10% of whole files |
-| Tokenizer | BPE, 512 tokens, 2.15 chars/token | BPE, 2,048 tokens, 3.03 chars/token |
-| Model | 4 layers, width 128, 4 heads | 6 layers, width 384, 6 heads |
-| Parameters | 918,656 | 12,194,688 |
-| Context | 256 tokens | 512 tokens |
-| Training | 2,000 steps (~8 M tokens) in a notebook cell, ~70 s | 10,000 steps (~82 M tokens) in a terminal script, ~1 h 40 min |
-| Held-out loss | 2.34 | 1.48 |
-| **Bits per character** | **≈ 1.57** | **≈ 0.70** |
-| Extras | Inference notebook, HTTP server | Resumable training, saved tokenizer |
+|                        | v1                                                  | v2                                                            | v3                                                                  |
+| ---------------------- | --------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Data                   | Python stdlib: 423 files, 8.4 MB                    | stdlib + venv packages: 19,265 files, 233 MB                  | + 1,250 PyPI projects: 125,551 files, 1,132 MB                      |
+| Held-out split         | Last 10% of one token stream                        | Random 10% of whole files                                     | 91 whole PyPI projects, unseen by v2 and v3                         |
+| Tokenizer              | BPE, 512 tokens, 2.15 chars/token                   | BPE, 2,048 tokens, 3.03 chars/token                           | BPE, 4,096 tokens, 3.51 chars/token                                 |
+| Model                  | 4 layers, width 128, 4 heads                        | 6 layers, width 384, 6 heads                                  | 8 layers, width 384, 6 heads, SwiGLU, tied embeddings               |
+| Parameters             | 918,656                                             | 12,194,688                                                    | 15,735,168                                                          |
+| Context                | 256 tokens                                          | 512 tokens                                                    | 512 tokens                                                          |
+| Training               | 2,000 steps (~8 M tokens) in a notebook cell, ~70 s | 10,000 steps (~82 M tokens) in a terminal script, ~1 h 40 min | 19,500 steps (~319 M tokens, bf16) in a terminal script, 6 h 50 min |
+| Held-out loss          | 2.34                                                | 1.48                                                          | 1.69                                                                |
+| **Bits per character** | **≈ 1.57**                                          | **≈ 0.70**                                                    | **0.70** (v2 on the same unseen code: 0.92)                         |
+| Extras                 | Inference notebook, HTTP server                     | Resumable training, saved tokenizer                           | KV-cache, top-p + repetition penalty, exact evaluation, HTTP server |
 
-Losses aren't directly comparable across versions because the tokenizers differ. Bits per character is the fairer measure, but the held-out sets also differ, so treat it as approximate.
+Losses aren't directly comparable across versions because the tokenizers differ.  
+Bits per character is the fairer measure, but the held-out sets also differ, so treat it as approximate.  
+v3 fixes this for v2 against v3: its held-out projects are unseen by both models, so `v3_inference.ipynb` scores the two on exactly the same text.  
+That comparison shows v2's 0.70 was flattering: it was measured on random files from the packages v2 trained on. On genuinely new projects v2 scores 0.92, and v3 0.70.
 
 ## Layout
 
@@ -56,14 +60,34 @@ scaled-down-py-model/
       train.bin, val.bin      token IDs as uint16 (~139 MB + ~15 MB)
       tokenizer.pkl           merges, vocab, split regex, EOF ID
     image.png                 screenshot of the training run
+  v3/                         more data, modern architecture
+    v3_builder.ipynb          data, tokenizer, model, training setup, training run (9 sections)
+    v3_inference.ipynb        exact evaluation against v2, curves, KV-cache, sampling, ast.parse (7 sections)
+    v3_fetch.py               downloads PyPI source archives (written by the notebook)
+    v3_packages.txt           pinned download list: project, version, file, URL
+    v3_model.py               MiniLLM (SwiGLU, tied weights, KV-cache) + sample() (written by the notebook)
+    v3_tokenizer.py           Tokenizer class + parallel encoding (written by the notebook)
+    v3_train.py               resumable training script, reads v3_data/config.json (written by the notebook)
+    serve.py                  HTTP server: POST /generate, with KV-cache, top-p, repetition penalty
+    v3_train_log.txt          log of the training run
+    v3_ckpt.pt                checkpoint with optimizer state, for resuming (~189 MB)
+    v3_model.pt               weights + config only, for inference (~63 MB)
+    loss_curves.svg           v2 and v3 training curves (written by v3_inference.ipynb)
+    v3_data/
+      config.json             model + training settings
+      tokenizer.json          BPE merges, split regex, EOF marker
+      train.bin, val.bin      token IDs as uint16 (~627 MB + ~20 MB)
+      heldout_projects.txt    the 91 held-out projects
+    v3_raw/                   downloaded archives (~1.2 GB, git-ignored)
 ```
 
-Each version folder is self-contained, and its files reference each other by relative paths.
+Each version folder is self-contained, and its files reference each other by relative paths.  
+The one exception is `v3_inference.ipynb`, which also loads `../v2/` for its comparisons.
 
 ## Quick start
 
-Requires Python 3.14 and PyTorch (developed on 2.15); v2 also needs NumPy.
-Both versions use the Apple-silicon GPU (`mps`) when it's available, and v2's benchmark cell requires it.
+Requires Python 3.14 and PyTorch (developed on 2.15); v2 and v3 also need NumPy, and v3's download step needs network access.
+All versions use the Apple-silicon GPU (`mps`) when it's available. v2's benchmark cell requires it; v3 runs on `mps`, `cuda` or the CPU.
 The repo's virtual environment lives at `sputnik-repo/venv-3.14`.
 
 **v1**
@@ -91,43 +115,72 @@ caffeinate -i nice -n 19 python v2_train.py       # 10,000 steps, ~1 h 40 min
 # 3. run sections 10-11 of the notebook to load v2_ckpt.pt and generate
 ```
 
+**v3**
+
+```bash
+cd sputnik/scaled-down-py-model/v3
+source ../../../venv-3.14/bin/activate
+
+# 1. download the source archives (~5 min, 1.2 GB into v3_raw/):
+python v3_fetch.py --pinned                       # the same files as this run; drop --pinned for today's top projects
+# 2. run v3_builder.ipynb sections 1-8
+#    -> writes v3_data/ (config, tokenizer, train.bin, val.bin) and the .py modules
+# 3. train in a terminal (Ctrl+C to stop; the same command resumes):
+caffeinate -i nice -n 19 python v3_train.py       # 19,500 steps, ~7 h
+# 4. evaluate: run v3_inference.ipynb
+# 5. serve:
+python serve.py                                   # http://127.0.0.1:8000
+```
+
 Run each notebook with its own folder as the working directory, since they read and write files there.
 
 ## The notebooks
 
 **`v1_builder.ipynb`** builds the model one concept at a time. Each section explains the idea, runs the code, and records the output.
 
-| # | Section | # | Section |
-|---|---|---|---|
-| 1 | Sizing the model (parameter count by hand) | 8 | Attention, the "Mix" step (Q/K/V, heads, RoPE, causal mask) |
-| 2 | Collecting the stdlib `.py` files | 9 | Feed-forward, the "Refine" step |
-| 3 | Cleaning: UTF-8, de-duplication, size filter, normalisation | 10 | Assembling `MiniLLM` |
-| 4 | Training a byte-level BPE tokenizer | 11 | One learning step: loss → backprop → AdamW |
-| 5 | Encoding the corpus + train / held-out split | 12 | Training: warm-up + cosine schedule, gradient clipping |
-| 6 | Batching for next-token prediction | 13 | Generating code |
-| 7 | Embedding: IDs → vectors | | |
+| #   | Section                                                     | #   | Section                                                     |
+| --- | ----------------------------------------------------------- | --- | ----------------------------------------------------------- |
+| 1   | Sizing the model (parameter count by hand)                  | 8   | Attention, the "Mix" step (Q/K/V, heads, RoPE, causal mask) |
+| 2   | Collecting the stdlib `.py` files                           | 9   | Feed-forward, the "Refine" step                             |
+| 3   | Cleaning: UTF-8, de-duplication, size filter, normalisation | 10  | Assembling `MiniLLM`                                        |
+| 4   | Training a byte-level BPE tokenizer                         | 11  | One learning step: loss → backprop → AdamW                  |
+| 5   | Encoding the corpus + train / held-out split                | 12  | Training: warm-up + cosine schedule, gradient clipping      |
+| 6   | Batching for next-token prediction                          | 13  | Generating code                                             |
+| 7   | Embedding: IDs → vectors                                    |     |                                                             |
 
 **`v1_inference.ipynb`** loads `mini_llm_v1.pt`, rebuilds the tokenizer and model, and checks the reload against the held-out loss. It then shows the model's top next-token predictions, generates code, compares temperatures, and ends with a "try your own prompt" cell.
 
 **`v2_builder.ipynb`** covers what changes at scale. It assumes v1 for the model internals.
 
-| # | Section | # | Section |
-|---|---|---|---|
-| 1 | Sizing the model + the 20-tokens-per-parameter data budget | 7 | Smoke test and speed benchmark |
-| 2 | Collecting the stdlib + `site-packages` files | 8 | Writing the resumable `v2_train.py` |
-| 3 | Cleaning (adds a long-line filter) + file-level held-out split | 9 | The training run (terminal log) |
-| 4 | A faster BPE trainer with incremental pair counts, 2,048 tokens | 10 | Loading the checkpoint and generating |
-| 5 | Encoding to `uint16` binaries + `tokenizer.pkl` | 11 | Fixing the prompt (whitespace gotcha) |
-| 6 | Writing the model module `v2_model.py` | | |
+| #   | Section                                                         | #   | Section                               |
+| --- | --------------------------------------------------------------- | --- | ------------------------------------- |
+| 1   | Sizing the model + the 20-tokens-per-parameter data budget      | 7   | Smoke test and speed benchmark        |
+| 2   | Collecting the stdlib + `site-packages` files                   | 8   | Writing the resumable `v2_train.py`   |
+| 3   | Cleaning (adds a long-line filter) + file-level held-out split  | 9   | The training run (terminal log)       |
+| 4   | A faster BPE trainer with incremental pair counts, 2,048 tokens | 10  | Loading the checkpoint and generating |
+| 5   | Encoding to `uint16` binaries + `tokenizer.pkl`                 | 11  | Fixing the prompt (whitespace gotcha) |
+| 6   | Writing the model module `v2_model.py`                          |     |                                       |
+
+**`v3_builder.ipynb`** covers what changes with enough data and a modern architecture. It assumes v2 for the training mechanics.
+
+| #   | Section                                                                      | #   | Section                                                      |
+| --- | ---------------------------------------------------------------------------- | --- | ------------------------------------------------------------ |
+| 1   | Sizing from the compute budget: measured speed + the 20× rule, `config.json` | 6   | The model module: SwiGLU, weight tying, KV-cache, `sample()` |
+| 2   | Downloading source archives of the top PyPI projects                         | 7   | Smoke test: KV-cache exactness, fp32 vs bf16 speed           |
+| 3   | Cleaning (skips vendored copies) + project-level held-out split              | 8   | Writing the resumable `v3_train.py`                          |
+| 4   | A 4,096-token BPE                                                            | 9   | The training run (terminal log)                              |
+| 5   | `v3_tokenizer.py`, `tokenizer.json`, parallel encoding                       |     |                                                              |
+
+**`v3_inference.ipynb`** loads `v3_model.pt` beside v2's checkpoint and measures both. It covers the exact held-out loss and bits per character on the same unseen projects, the two training curves, the KV-cache's speed-up, sampler settings against repetition loops, and how often a generated function passes `ast.parse`. It ends with a "try your own prompt" cell.
 
 ## Results
 
 ### v1
 
-| Model | Loss | Perplexity | Bits / char |
-|---|---|---|---|
-| Untrained | 6.43 | 617 | 4.30 |
-| **Trained** | **2.36** | **10.6** | **1.58** |
+| Model       | Loss     | Perplexity | Bits / char |
+| ----------- | -------- | ---------- | ----------- |
+| Untrained   | 6.43     | 617        | 4.30        |
+| **Trained** | **2.36** | **10.6**   | **1.58**    |
 
 Measured over the full held-out set in `v1_inference.ipynb`.
 The output has Python's *shape* (indentation, `def`/`class`, `self.` attributes, docstrings), but its *meaning* is nonsense and it won't run:
@@ -144,10 +197,10 @@ class Stack:
 
 ### v2
 
-| Model | Loss | Perplexity | Bits / char |
-|---|---|---|---|
-| Untrained (step 0) | 7.71 | ~2,200 | 3.67 |
-| **Trained (step 10,000)** | **1.48** | **4.4** | **0.70** |
+| Model                     | Loss     | Perplexity | Bits / char |
+| ------------------------- | -------- | ---------- | ----------- |
+| Untrained (step 0)        | 7.71     | ~2,200     | 3.67        |
+| **Trained (step 10,000)** | **1.48** | **4.4**    | **0.70**    |
 
 These are estimates from 20 random held-out batches, taken from the training log.
 Train and held-out loss stayed close throughout (whole files held out, 1.2 passes over the data), so there's no sign of overfitting.
@@ -169,27 +222,95 @@ The output is much more convincing than v1's. It uses type hints, f-strings, `:p
 
 It still falls into **repetition loops**, repeating the same function or docstring line many times.
 
-## HTTP API (`v1/serve.py`)
+### v3
 
-The server uses the standard library plus PyTorch. It loads the **v1** checkpoint once, listens on `127.0.0.1:8000` by default, and runs one generation at a time.
-It can't serve v2 as is, because the v2 checkpoint keeps its tokenizer in a separate `tokenizer.pkl`.
+| Model (91 unseen projects, 34.1 M characters) | Loss      | Perplexity | Bits / char |
+| --------------------------------------------- | --------- | ---------- | ----------- |
+| v2 (step 10,000)                              | 1.921     | 6.83       | 0.918       |
+| **v3 (step 19,500)**                          | **1.692** | **5.43**   | **0.697**   |
 
-| Method | Path | Returns |
-|---|---|---|
-| `GET` | `/` | Usage help |
-| `GET` | `/health` | Model info: params, device, config, defaults |
-| `POST` | `/generate` | A completion (JSON, or plain text) |
+Measured exactly over every held-out token in `v3_inference.ipynb`, with both models reading the same characters.  
+v3 needs **24% fewer bits per character** than v2 on code neither model has seen. The losses per token differ less because v3's tokens are 16% longer.  
+The 20-batch estimate in the training log (1.680) was close to the exact figure.
+
+![v2 and v3 training curves](v3/loss_curves.svg)
+
+The lines are the held-out estimates from each training log; the dots are the exact scores on the unseen projects.
+v2's line sits below v3's because its log scored random files from its own packages, an easier test: on unseen code v2 lands at 0.918.
+
+The run took 6 h 50 min, about 2 hours longer than the benchmark predicted: it averaged about 13,000 tokens/s against 19,450, because it shared the GPU with everyday use.
+
+**Generation and sampling** (from `v3_inference.ipynb`, sections 4–6):
+
+| Sampler                               | Repeated lines | Functions that parse |
+| ------------------------------------- | -------------- | -------------------- |
+| v2, top-k 40                          | 19.3%          | 63%                  |
+| v3, top-k 40 (v2's sampler)           | 17.9%          | 87%                  |
+| v3, top-p 0.95                        | 22.5%          | 86%                  |
+| v3, top-p 0.95 + penalty 1.05         | 15.8%          | 83%                  |
+| **v3, top-p 0.95 + penalty 1.1**      | **8.8%**       | **75%**              |
+| v3, top-p 0.95 + penalty 1.3          | 1.4%           | 64%                  |
+| v3, penalty 1.3, whitespace penalised | 0.8%           | 43%                  |
+| *Real held-out code*                  | *3.8%*         |                      |
+
+- **The KV-cache makes generation 4.6× faster** (530 against 115 tokens/s), with identical output.
+- **The repetition penalty fixes the loops, at a price.** Valid code has to repeat brackets, `return` and argument names, so a stronger penalty lowers the parse rate. Penalty 1.1 halves the repeated lines for 11 points of parse rate, and is `serve.py`'s default.
+- **Whitespace must be exempt.** Penalising indentation tokens drops the parse rate to 43%.
+- **Parsing isn't correctness.** `ast.parse` checks syntax only. The functions have the right shape but ignore what their names ask for: in one sample, `fibonacci(n)` checks `len(sys.argv)`.
+
+Repeated lines: the share of lines (8+ characters) that repeat an earlier line of the same 400-token sample, over 8 openings × 5 seeds.
+Parse rate: 20 function signatures × 5 seeds, stopped at the end of the function or after 256 tokens.
+
+A sample with the default settings (prompt `def encode_url(path: str) -> str:`):
+
+```python
+def encode_url(path: str) -> str:
+    """
+    Encode an expiring port from the given path.
+    """
+    for part in path.split("/"):
+        if part.end():
+            continue
+        if len(part) > 1:
+            raise ValueError(
+                f"Expected start with prefix {part!r} in binary mode to "
+                f"parsing a binary file; got: {part!r}"
+            )
+
+    return "".join(part)
+```
+
+It parses, has a docstring, a loop with a guard and a multi-line f-string error, and it's still nonsense: `str` has no `end()` method, and the function just returns the last path segment.
+
+## HTTP API (`v1/serve.py`, `v3/serve.py`)
+
+Both servers use the standard library plus PyTorch, load their model once, listen on `127.0.0.1:8000` by default, and run one generation at a time.
+
+- **`v1/serve.py`** loads `mini_llm_v1.pt`, with its own copies of the model classes and the tokenizer.
+- **`v3/serve.py`** loads `v3_model.pt` and `v3_data/tokenizer.json`, and imports `v3_model.py` and `v3_tokenizer.py`, so it has no copied code. It generates with the KV-cache (about 500 tokens/s on this Mac), and adds `top_p` and `rep_penalty`.
+
+v2 has no server of its own; v3's replaces it.
+
+| Method | Path        | Returns                                      |
+| ------ | ----------- | -------------------------------------------- |
+| `GET`  | `/`         | Usage help                                   |
+| `GET`  | `/health`   | Model info: params, device, config, defaults |
+| `POST` | `/generate` | A completion (JSON, or plain text)           |
 
 **`POST /generate` body** (all fields optional)
 
-| Field | Type | Range | Default | Meaning |
-|---|---|---|---|---|
-| `prompt` | string | ≤ 4000 chars | `""` | Text to continue; empty = start a new file |
-| `max_new` | int | 1–1000 | 150 | Tokens to generate |
-| `temperature` | number | 0–2 | 0.8 | 0 = greedy, < 1 = safer, > 1 = wilder |
-| `top_k` | int | 0–512 | 40 | Sample only from the k most likely tokens (0 = all) |
-| `seed` | int | ≥ 0 | random | Makes a sample repeatable |
-| `format` | string | `json` / `text` | `json` | Reply format |
+| Field         | Type   | Range              | Default v1 | Default v3 | Meaning                                                                               |
+| ------------- | ------ | ------------------ | ---------- | ---------- | ------------------------------------------------------------------------------------- |
+| `prompt`      | string | ≤ 4000 chars       | `""`       | `""`       | Text to continue; empty = start a new file                                            |
+| `max_new`     | int    | 1–1000             | 150        | 150        | Tokens to generate                                                                    |
+| `temperature` | number | 0–2                | 0.8        | 0.8        | 0 = greedy, < 1 = safer, > 1 = wilder                                                 |
+| `top_k`       | int    | 0–512 (v3: 0–4096) | 40         | 0          | Sample only from the k most likely tokens (0 = all)                                   |
+| `top_p`       | number | 0.05–1             |            | 0.95       | v3 only. Nucleus: sample from the smallest set of tokens holding p of the probability |
+| `rep_penalty` | number | 1–2                |            | 1.1        | v3 only. > 1 makes tokens from the last 256 less likely; whitespace tokens are exempt |
+| `seed`        | int    | ≥ 0                | random     | random     | Makes a sample repeatable                                                             |
+| `format`      | string | `json` / `text`    | `json`     | `json`     | Reply format                                                                          |
+
+v3's sampler defaults are the best balance measured in sections 5–6 of `v3_inference.ipynb`: 8.8% repeated lines and 75% of functions parsing (see [Results](#v3)). For one short function, `"rep_penalty": 1.0` or `1.05` parses more often (86% and 83%).
 
 ```bash
 curl -X POST http://127.0.0.1:8000/generate \
@@ -210,12 +331,13 @@ curl -X POST http://127.0.0.1:8000/generate \
 }
 ```
 
-Invalid input returns `400` with an `{"error": ...}` message (unknown fields, wrong types, out-of-range values). `GET /generate` returns `405`.
-Options: `--host`, `--port`, `--ckpt`, `--device {auto,mps,cuda,cpu}`. The server has no authentication, so only bind to `0.0.0.0` on a network you trust.
+The response above is from v1. v3's has the same shape, and its `settings` also list `top_p` and `rep_penalty`.  
+Invalid input returns `400` with an `{"error": ...}` message (unknown fields, wrong types, out-of-range values). `GET /generate` returns `405`.  
+Options: `--host`, `--port`, `--ckpt`, `--device {auto,mps,cuda,cpu}`, and for v3 `--tokenizer`. The servers have no authentication, so only bind to `0.0.0.0` on a network you trust.
 
 ## Gotchas
 
-**Both versions**
+**All versions**
 
 - **End prompts at a non-space character, such as the `:`.** The tokenizer attaches whitespace to whatever *follows* it. A prompt ending in `"\n"` leaves a lone newline token, which in training only came before column-0 code, so the function body never gets indented. A trailing space has a similar effect. `v1_inference.ipynb` (section 5) and `v2_builder.ipynb` (section 11) show this, and `serve.py` adds a warning when it happens.
 
@@ -227,18 +349,30 @@ Options: `--host`, `--port`, `--ckpt`, `--device {auto,mps,cuda,cpu}`. The serve
 
 **v2**
 
-- **`v2_train.py` has its own copy of `cfg`.** Keep it in sync with section 1 of the notebook.
-- **The step count sets the cosine schedule.** Resume with the same step count you started with.
+- **`v2_train.py` has its own copy of `cfg`.** Keep it in sync with section 1 of the notebook. (v3 fixes this with `config.json`.)
+- **The step count sets the cosine schedule.** Resume with the same step count you started with. (v3 stores it, and refuses a mismatched resume.)
 - **The data depends on the installed packages.** The corpus comes from the venv's `site-packages`, so another machine produces different data.
-- **The benchmark cell (section 7) needs `mps`.** It calls `torch.mps.synchronize()` unconditionally.
+- **The benchmark cell (section 7) needs `mps`.** It calls `torch.mps.synchronize()` unconditionally. (v3's runs on any device.)
 - **Some files are large.** `v2_ckpt.pt` (~146 MB, two-thirds of it optimizer state) and `v2_data/train.bin` (~139 MB) exceed GitHub's 100 MB per-file limit. Ignore them in git or use Git LFS; the notebook and training script regenerate them.
 
-## Ideas for v3
+**v3**
 
-Done in v2: scaling up, file-level held-out split, a model module, and a saved tokenizer.
+- **Don't rerun builder sections 3–5 while training.** They rewrite `train.bin`, which the training script memory-maps, and truncating that file under a running process crashes it.
+- **The download depends on the day's PyPI ranking.** `v3_packages.txt` pins the exact files, and `python v3_fetch.py --pinned` fetches them again. The local part of the corpus still depends on the venv, as in v2.
+- **The recorded log's train column reads low.** The run used an earlier `estimate()` that scored the 20 batches it had just trained on. `v3_train.py` now scores 20 fixed random training windows, so future logs give comparable columns. The held-out column was always unbiased, and `v3_inference.ipynb` measures all of `val.bin`.
+- **Training slows down when the Mac is in use.** With `nice -n 19` and a shared GPU, this run varied between 8.4 k and 15.4 k tokens/s, against 19.5 k in the benchmark, and took 6 h 50 min instead of the planned 4.6 h. Run it on power, with the lid open.
+- **Some files are large.** `v3_raw/` (~1.2 GB) is git-ignored; `train.bin` (~627 MB) and the checkpoints are covered by the `*.bin` and `*.pt` rules.
+- **`v3_inference.ipynb` needs `../v2/`** (`v2_model.py`, `v2_ckpt.pt`, `v2_data/tokenizer.pkl`) for its comparisons.
 
-- **More data**: 69 M training tokens is about 28% of the 20-tokens-per-parameter target.
-- **Fix repetition**: add a repetition penalty or nucleus (top-p) sampling.
-- **Inference for v2**: a `v2_inference.ipynb`, and a `serve.py` that imports `v2_model.py` and loads `tokenizer.pkl`.
-- **Precise evaluation**: measure held-out loss over all of `val.bin`; plot loss curves; check how many samples pass `ast.parse`.
-- **Modern extras**: weight tying, SwiGLU, a KV-cache for faster generation, mixed precision.
+## Ideas for v4
+
+Done in v2: scaling up, file-level held-out split, a model module, and a saved tokenizer.  
+Done in v3: more data (100% of the 20× budget), top-p and a repetition penalty, an inference notebook and a module-based server, exact evaluation with loss curves and an `ast.parse` check, and the modern extras (weight tying, SwiGLU, a KV-cache, bf16).
+
+- **Execution-based evaluation**: run generated functions against small unit tests in a sandbox, not just `ast.parse`.
+- **Near-duplicate removal**: MinHash, to catch files that differ by a line or a version string, which the exact SHA-1 check misses.
+- **Longer context**: 1,024 tokens. The precomputed RoPE tables and the KV-cache make that cheap at inference time.
+- **Fill-in-the-middle training**, so the model can complete code between a prefix and a suffix, as an editor needs.
+- **Faster training**: `torch.compile` or grouped-query attention, or a CUDA machine to train a bigger model at the full 20× budget.
+
+---

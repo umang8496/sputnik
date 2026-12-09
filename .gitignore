@@ -56,3 +56,7 @@ corpus.txt
 *.bin
 *.sqlite3
 *.pdf
+
+# ---- v3 corpus downloads (1.1 GB; v3_fetch.py --pinned re-downloads them) ----
+scaled-down-py-model/v3/v3_raw/
+*.part

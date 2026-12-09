@@ -1,0 +1,42 @@
+params 15,735,168 | device mps bf16 | train tokens 313,252,108 | 19,500 steps x 16,384 = 319M tokens = 1.02 passes
+step      0 | lr 0.00000 | train 8.400 | held-out 8.408 | 0 tok/s | ETA -
+step    500 | lr 0.00150 | train 2.985 | held-out 3.572 | 13,759 tok/s | ETA 377 min
+step   1000 | lr 0.00150 | train 1.943 | held-out 2.557 | 13,722 tok/s | ETA 368 min
+step   1500 | lr 0.00149 | train 1.718 | held-out 2.341 | 12,582 tok/s | ETA 391 min
+step   2000 | lr 0.00148 | train 1.589 | held-out 2.239 | 12,881 tok/s | ETA 371 min
+step   2500 | lr 0.00146 | train 1.548 | held-out 2.160 | 10,369 tok/s | ETA 448 min
+step   3000 | lr 0.00144 | train 1.483 | held-out 2.112 |  8,443 tok/s | ETA 534 min
+step   3500 | lr 0.00142 | train 1.474 | held-out 2.072 | 11,188 tok/s | ETA 391 min
+step   4000 | lr 0.00139 | train 1.449 | held-out 2.044 | 11,888 tok/s | ETA 356 min
+step   4500 | lr 0.00136 | train 1.400 | held-out 2.015 | 10,963 tok/s | ETA 374 min
+step   5000 | lr 0.00132 | train 1.333 | held-out 1.991 | 14,865 tok/s | ETA 266 min
+step   5500 | lr 0.00128 | train 1.379 | held-out 1.971 | 15,380 tok/s | ETA 249 min
+step   6000 | lr 0.00124 | train 1.427 | held-out 1.954 | 14,377 tok/s | ETA 256 min
+step   6500 | lr 0.00119 | train 1.394 | held-out 1.930 | 13,448 tok/s | ETA 264 min
+step   7000 | lr 0.00115 | train 1.394 | held-out 1.914 | 13,374 tok/s | ETA 255 min
+step   7500 | lr 0.00110 | train 1.376 | held-out 1.900 | 13,386 tok/s | ETA 245 min
+step   8000 | lr 0.00104 | train 1.325 | held-out 1.886 | 13,378 tok/s | ETA 235 min
+step   8500 | lr 0.00099 | train 1.317 | held-out 1.873 | 13,726 tok/s | ETA 219 min
+step   9000 | lr 0.00094 | train 1.315 | held-out 1.851 | 14,207 tok/s | ETA 202 min
+step   9500 | lr 0.00088 | train 1.254 | held-out 1.843 | 13,873 tok/s | ETA 197 min
+step  10000 | lr 0.00083 | train 1.308 | held-out 1.832 | 13,767 tok/s | ETA 188 min
+step  10500 | lr 0.00077 | train 1.344 | held-out 1.818 | 14,202 tok/s | ETA 173 min
+step  11000 | lr 0.00071 | train 1.237 | held-out 1.804 | 13,904 tok/s | ETA 167 min
+step  11500 | lr 0.00066 | train 1.262 | held-out 1.797 | 13,403 tok/s | ETA 163 min
+step  12000 | lr 0.00061 | train 1.258 | held-out 1.785 | 13,206 tok/s | ETA 155 min
+step  12500 | lr 0.00055 | train 1.306 | held-out 1.771 | 13,523 tok/s | ETA 141 min
+step  13000 | lr 0.00050 | train 1.268 | held-out 1.763 | 13,540 tok/s | ETA 131 min
+step  13500 | lr 0.00046 | train 1.277 | held-out 1.752 | 13,558 tok/s | ETA 121 min
+step  14000 | lr 0.00041 | train 1.334 | held-out 1.743 | 13,527 tok/s | ETA 111 min
+step  14500 | lr 0.00037 | train 1.230 | held-out 1.732 | 13,551 tok/s | ETA 101 min
+step  15000 | lr 0.00033 | train 1.290 | held-out 1.723 | 13,535 tok/s | ETA 91 min
+step  15500 | lr 0.00029 | train 1.285 | held-out 1.717 | 13,571 tok/s | ETA 80 min
+step  16000 | lr 0.00026 | train 1.289 | held-out 1.712 | 13,562 tok/s | ETA 70 min
+step  16500 | lr 0.00023 | train 1.303 | held-out 1.703 | 13,556 tok/s | ETA 60 min
+step  17000 | lr 0.00021 | train 1.287 | held-out 1.695 | 13,624 tok/s | ETA 50 min
+step  17500 | lr 0.00019 | train 1.337 | held-out 1.688 | 13,659 tok/s | ETA 40 min
+step  18000 | lr 0.00017 | train 1.280 | held-out 1.687 | 13,745 tok/s | ETA 30 min
+step  18500 | lr 0.00016 | train 1.277 | held-out 1.685 | 13,702 tok/s | ETA 20 min
+step  19000 | lr 0.00015 | train 1.333 | held-out 1.681 | 13,721 tok/s | ETA 10 min
+step  19500 | lr 0.00015 | train 1.260 | held-out 1.680 | 13,858 tok/s | ETA 0 min
+done: v3_ckpt.pt (resumable) and v3_model.pt (weights only)
